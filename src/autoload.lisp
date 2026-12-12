@@ -1238,12 +1238,52 @@ inherits from both, and use that as :DEFAULT-COMPONENT-CLASS."))
 (defvar *recording-from-system* nil)
 (defvar *recorded-autoload-infos*)
 
+(defun pprint-loaddef (stream list)
+  ;; This indentation is stable under Emacs reindentation (e.g.
+  ;; indent-region).
+  (pprint-logical-block (stream list :prefix "(" :suffix ")")
+    ;; The operator (e.g. AUTOLOAD or FORESHADOW-DEFVAR)
+    (write (pprint-pop) :stream stream)
+    (pprint-exit-if-list-exhausted)
+    (pprint-newline :mandatory stream)
+    ;; The name of e.g. the autoloaded function
+    (write (pprint-pop) :stream stream)
+    (pprint-exit-if-list-exhausted)
+    ;; Print positional args (like system name) and &KEY pairs cleanly
+    (loop for item = (pprint-pop)
+          until (keywordp item)
+          do (pprint-newline :mandatory stream)
+             (write item :stream stream)
+             (pprint-exit-if-list-exhausted)
+          finally
+             ;; Process keyword-value pairs (first key is already in ITEM).
+             (loop for key = item then (pprint-pop)
+                   do (pprint-newline :mandatory stream)
+                      (write key :stream stream)
+                      (pprint-exit-if-list-exhausted)
+                      (write-char #\Space stream)
+                      (pprint-newline :fill stream)
+                      (write (pprint-pop) :stream stream)
+                      (pprint-exit-if-list-exhausted)))))
+
+(defparameter *loaddef-pprint-table*
+  (let ((table (copy-pprint-dispatch)))
+    #-clisp
+    (set-pprint-dispatch
+     '(cons (member autoload foreshadow-defvar autoload-class
+             ensure-package-names set-package-documentation
+             shadow* shadowing-import*
+             use-package* import* export*))
+     'pprint-loaddef 0 table)
+    table))
+
 (defmacro with-loaddefs-file-syntax (&body body)
   `(uiop:with-safe-io-syntax (:package :cl)
      (let ((*print-pretty* t)
            (*print-case* :downcase)
            (*print-right-margin* 78)
-           (*print-miser-width* nil))
+           (*print-miser-width* nil)
+           (*print-pprint-dispatch* *loaddef-pprint-table*))
        ,@body)))
 
 (defun prin1-to-string* (object)
@@ -1326,7 +1366,7 @@ inherits from both, and use that as :DEFAULT-COMPONENT-CLASS."))
 
 (defun write-loaddefs (loaddefs stream)
   "Write LOADDEFS to STREAM so they can be LOADed or included in an
-ASDF:DEFSYSTEM."
+  ASDF:DEFSYSTEM."
   (with-loaddefs-file-syntax
     (format stream "~S~%~%" `(in-package :cl))
     (format stream "~{~S~%~^~%~}" loaddefs)))
