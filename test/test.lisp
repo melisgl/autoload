@@ -36,6 +36,34 @@
     (is (equal (dref:arglist dref) '(x)))
     (is (equal (dref:docstring dref) "doc"))))
 
+(deftest test-defun-doc ()
+  (with-test ("doc removed")
+    (fmakunbound 'test-fun)
+    (setf (autoload::state 'test-fun :function) nil)
+    (autoload test-fun "x" :docstring "doc")
+    (is (equal (documentation 'test-fun 'function) "doc"))
+    (defun/auto test-fun ()
+      t)
+    ;; Should really be NIL, but let's allow for "", which is what the
+    ;; ECL kludge puts there.
+    (is (zerop (length (documentation 'test-fun 'function))))
+    (defun/auto test-fun ()
+      "new doc"
+      t)
+    (is (equal (documentation 'test-fun 'function) "new doc")))
+  (with-test ("doc changed")
+    (fmakunbound 'test-fun)
+    (setf (autoload::state 'test-fun :function) nil)
+    (autoload test-fun "x" :docstring "doc")
+    (is (equal (documentation 'test-fun 'function) "doc"))
+    (defun/auto test-fun ()
+      "new doc"
+      t)
+    (is (equal (documentation 'test-fun 'function) "new doc"))
+    (defun/auto test-fun ()
+      t)
+    (is (zerop (length (documentation 'test-fun 'function))))))
+
 (deftest test-defvar-state ()
   (makunbound '*test-var*)
   (setf (autoload::state '*test-var* :variable) nil)
@@ -48,6 +76,26 @@
             :docstring "doc"))
     (is (equal (dref:docstring dref) "doc"))
     (is (eq (autoload::state '*test-var* :variable) :undeclared-auto))))
+
+(deftest test-defvar-doc ()
+  (with-test ("doc removed")
+    (makunbound '*test-var*)
+    (setf (autoload::state '*test-var* :variable) nil)
+    (autoload::foreshadow-defvar *test-var* :docstring "doc")
+    (is (equal (documentation '*test-var* 'variable) "doc"))
+    (defvar/auto *test-var* 1)
+    (is (null (documentation '*test-var* 'variable)))
+    (defvar/auto *test-var* 1 "new doc")
+    (is (equal (documentation '*test-var* 'variable) "new doc")))
+  (with-test ("doc changed")
+    (makunbound '*test-var*)
+    (setf (autoload::state '*test-var* :variable) nil)
+    (autoload::foreshadow-defvar *test-var* :docstring "doc")
+    (is (equal (documentation '*test-var* 'variable) "doc"))
+    (defvar/auto *test-var* 1 "new doc")
+    (is (equal (documentation '*test-var* 'variable) "new doc"))
+    (defvar/auto *test-var* 1)
+    (is (equal (documentation '*test-var* 'variable) "new doc"))))
 
 (defvar *defvar-init-evaluatedp*)
 
@@ -75,6 +123,18 @@
                              :test #'equal)))
     (ignore-errors (delete-package '#:%xxx))
     (ignore-errors (delete-package '#:%yyy))))
+
+(deftest test-defpackage-doc ()
+  (unwind-protect
+       (progn
+         (handler-bind ((autoload-warning #'muffle-warning))
+           (defpackage/auto #:%xxx (:documentation "doc")))
+         (is (equal (documentation (find-package '#:%xxx) t) "doc"))
+         (defpackage/auto #:%xxx (:documentation "new doc"))
+         (is (equal (documentation (find-package '#:%xxx) t) "new doc"))
+         (defpackage/auto #:%xxx)
+         (is (null (documentation (find-package '#:%xxx) t))))
+    (ignore-errors (delete-package '#:%xxx))))
 
 (deftest test-autoload-during-compile-or-load ()
   (let ((*compile-file-pathname* #P"xxx"))
@@ -546,7 +606,8 @@
   (test-autoload-class-reentrancy)
   (test-autoload-class-not-resolved)
   (test-autoload-class-interactive-failure-recovery)
-  (test-autoload-class-metaclass))
+  (test-autoload-class-metaclass)
+  (test-autoload-class-doc))
 
 (deftest test-autoload-class-triggers ()
   (with-test-class
@@ -629,6 +690,24 @@
   (with-test-class
     (eval '(autoload-class test-class "non-existent" :metaclass meta))
     (check-direct-accessors (find-class 'test-class) nil)))
+
+(deftest test-autoload-class-doc ()
+  (with-test-class
+    ;; KLUDGE: CLISP's DEFCLASS defines the class even not at the top
+    ;; level, as in
+    ;;
+    ;; (defun bar ()
+    ;;   (defclass some-never-called-class () ()))
+    ;; (find-class 'some-never-called-class)
+    ;; ==> #1=#<STANDARD-CLASS SOME-NEVER-CALLED-CLASS>
+    (eval '(autoload-class test-class "x" :docstring "doc"))
+    (loaddef-class-p 'test-class)
+    (is (equal (documentation 'test-class 'type) "doc"))
+    (defclass/auto test-class () ())
+    (is (null (documentation 'test-class 'type)))
+    (defclass/auto test-class () ()
+      (:documentation "new doc"))
+    (is (equal (documentation 'test-class 'type) "new doc"))))
 
 
 (deftest test-autodeps ()
@@ -660,9 +739,12 @@
 (deftest test-all ()
   (test-autoload-defaults)
   (test-defun-state)
+  (test-defun-doc)
   (test-defvar-state)
+  (test-defvar-doc)
   (test-defvar-init)
   (test-defpackage/auto-rename)
+  (test-defpackage-doc)
   (test-autoload-during-compile-or-load)
   (let ((*compile-verbose* nil))
     (test-simple)

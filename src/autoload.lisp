@@ -380,7 +380,23 @@
          ;; be a DEFGENERIC without running into an error when trying
          ;; to redefine a DEFUN (the autoload stub).
          (fmakunbound ',name))
-       (,definer ,name ,lambda-list ,@body)
+       ;; KLUDGE: DEFUN on some Lisps doesn't remove the function's
+       ;; DOCUMENTATION if no docstring is given (which is a bug), and
+       ;; we must definitely do it when redefining a loaddef that has
+       ;; a potentially obsolete docstring.
+       ;;
+       ;; https://gitlab.com/embeddable-common-lisp/ecl/-/work_items/867
+       (setf (documentation ',name 'function) nil)
+       (,definer
+        ,name ,lambda-list
+        ;; https://gitlab.com/embeddable-common-lisp/ecl/-/work_items/866
+        ,@ #-ecl body
+           #+ecl (cond ((not (eq definer 'defun))
+                        body)
+                       ((stringp (first body))
+                        body)
+                       (t
+                        (cons "" body))))
        (mark-auto ',name :function)
        ',name)))
 
@@ -406,7 +422,7 @@
                           ;; Prefer the current one.
                           (or (documentation name 'function)
                               docstring)))
-                    (when (and process-docstring docstring)
+                    (when (and process-docstring (plusp (length docstring)))
                       `(:docstring ,docstring)))))))
 
 
@@ -459,6 +475,7 @@
      (when (or (null (find-class ',class-name nil))
                (loaddef-class-p ',class-name))
        (ensure-autoload-stub ,metaclass)
+       (setf (documentation ',class-name 'type) nil)
        (prog1
            (defclass ,class-name (,(stub-class-name metaclass))
              ()
@@ -534,10 +551,13 @@
     (maybe-record-autoload-info 'defclass/auto name
                                 (find-docstring-in-body options))
     `(progn
+       (when (loaddef-class-p ',name)
+         (setf (documentation ',name 'type) nil))
        (,definer ,name ,direct-superclasses
                  ,direct-slots
                  ,@options)
-       (mark-auto ',name :class))))
+       (mark-auto ',name :class)
+       ',name)))
 
 (defun defclass/auto-info-to-loaddefs
     (system-name info process-arglist process-docstring)
@@ -614,8 +634,13 @@
                   (setf (symbol-global-value ',var) ,val))
                  ((eq (state ',var :variable) :declared)
                   ,val))))
-     ,@(when doc
-         `((setf (documentation ',var 'variable) ,doc)))
+     ,@(if doc
+           `((setf (documentation ',var 'variable) ,doc))
+           ;; If DOC is not provided, then DEFVAR doesn't remove the
+           ;; DOCUMENTATION, but we must when redefining a loaddef
+           ;; that has a potentially obsolete docstring.
+           `((when (loaddef-variable-p ',var)
+               (setf (documentation ',var 'variable) nil))))
      (mark-auto ',var :variable)
      ',var))
 
@@ -726,8 +751,7 @@
              `((export (mapcar (lambda (s) (intern s ,name))
                                ',(mapcar #'string exports))
                        ,name)))
-         ,@(when doc
-             `((setf (documentation (find-package ,name) t) ,doc)))
+         (setf (documentation (find-package ,name) t) ,doc)
          (mark-auto ',name :package)
          (find-package ,name)))))
 
