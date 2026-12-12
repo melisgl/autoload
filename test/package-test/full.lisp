@@ -11,6 +11,8 @@
   (:shadowing-import-from :%3rd-party #:shadow-target)
   (:import-from :%3rd-party #:plain-import-target)
   (:export #:foo #:plain-import-target)
+  #+package-local-nicknames
+  (:local-nicknames (#:3rd :%3rd-party))
   (:documentation "%PACKAGE-TEST docstring"))
 
 (cl:in-package :%package-test)
@@ -35,7 +37,9 @@
 ;; Circular :USEs
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (use-package :%package-test :%aaa)
-  (use-package :%aaa :%package-test))
+  (use-package :%aaa :%package-test)
+  #+package-local-nicknames
+  (pax::add-package-local-nickname '#:aaa '#:%aaa '#:%package-test))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (use-package :%aaa :%3rd-party)

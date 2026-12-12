@@ -2,6 +2,6 @@
   (:use #:common-lisp)
   (:import-from
    #:mgl-pax
-   #:clhs #:macro #:section #:defsection #:glossary-term #:note
-   #:docstring #:reader #:define-glossary-term
+   #:clhs #:define-package #:macro #:section #:defsection #:glossary-term
+   #:note #:docstring #:reader #:define-glossary-term
    #:make-github-source-uri-fn #:register-doc-in-pax-world))

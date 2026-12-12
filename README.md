@@ -495,33 +495,23 @@ to be circular. The rules for loading are as follows.
     *This is an [autodef][af1d] with no public [loaddef][e4a5]. See below.*
 
     Unlike [`DEFPACKAGE`][9b43], if the package is already defined,
-    `DEFPACKAGE/AUTO` extends it additively. The additivity means that
-    instead of replacing the package definition or signalling errors on
-    redefinition, it expands into individual package-altering operations
-    such as [`SHADOW`][d0c4], [`USE-PACKAGE`][2264] and [`EXPORT`][0c4f]. This allows the package
-    state to be built incrementally, but it also means that
-    the `(DEFINER NAME)` syntax cannot be supported. `DEFPACKAGE/AUTO` is
-    idempotent.
-
-    In addition, `DEFPACKAGE/AUTO` deviates from `DEFPACKAGE` in the
-    following ways.
-
-    - The default `:USE` list is empty.
-
-    - `:SIZE` is not supported.
-
-    - Implementation-specific extensions such as `:LOCAL-NICKNAMES` are
-      not supported. Use `ADD-PACKAGE-LOCAL-NICKNAME` after the
-      `DEFPACKAGE/AUTO`.
+    `DEFPACKAGE/AUTO` extends it additively with `PAX:DEFINE-PACKAGE`. The
+    additivity means that instead of replacing the package definition or
+    signalling errors on redefinition, it expands into individual
+    package-altering operations such as [`SHADOW`][d0c4], [`USE-PACKAGE`][2264] and [`EXPORT`][0c4f].
+    This allows the package state to be built incrementally, but it also
+    means that the `(DEFINER NAME)` syntax cannot be supported.
+    `DEFPACKAGE/AUTO` is idempotent.
 
     **Loaddef:** The corresponding [loaddef][e4a5] is not public and must be
     [generated][c1d4]. As in the expansion of
     `DEFPACKAGE/AUTO` itself, the generated operations are additive.
 
-    - The generated loaddef reconstructs the package states as they
-      exist after all [`:AUTO-DEPENDS-ON`][9b08] systems are loaded. Thus, manual
-      modifications after the `DEFPACKAGE/AUTO` definition (e.g. by
-      additional `EXPORT`s) are reflected in the loaddef.
+    - The generated loaddef reconstructs the package states not from the
+      `DEFPACKAGE/AUTO` form, but from their state after all
+      [`:AUTO-DEPENDS-ON`][9b08] systems are loaded. Thus, manual modifications
+      after the `DEFPACKAGE/AUTO` definition (e.g. by additional `EXPORT`s)
+      are reflected in the loaddef.
 
     - To handle circular dependencies, the loaddefs of all [autodef][af1d]
       packages and those passed in the [`PACKAGES`][1d5a] argument to
@@ -532,6 +522,9 @@ to be circular. The rules for loading are as follows.
     - Any reference to non-existent packages (e.g. in `:USE`) or symbols
       in non-existent packages (e.g. `:IMPORT-FROM`) is silently skipped
       when the loaddef is evaluated.
+
+    - The loaddef is not affected by `:SIZE` or SBCL's `:IMPLEMENT` and
+      `:LOCK` options.
 
     Instead of `DEFPACKAGE/AUTO`, one may use, for example, `DEFPACKAGE` or
     `UIOP:DEFINE-PACKAGE` and arrange for [Automatically Generating Loaddefs][c1d4] for the
@@ -603,9 +596,8 @@ to be circular. The rules for loading are as follows.
     This is the list of the names of systems that this
     system may autoload. The names are canonicalized with
     `ASDF:COERCE-NAME`. It is an [`AUTOLOAD-WARNING`][da95] if a [loaddef][e4a5] refers
-    to a system not listed here. This is also used by
-    [`EXTRACT-LOADDEFS`][dd7e] and affects the checks performed by
-    [Loading Systems][ddfa].
+    to a system not listed here. This is also used by [`EXTRACT-LOADDEFS`][dd7e]
+    and affects the checks performed by [Loading Systems][ddfa].
 
 <a id="x-28AUTOLOAD-3ASYSTEM-AUTO-LOADDEFS-20-28MGL-PAX-3AREADER-20AUTOLOAD-3AAUTOLOAD-SYSTEM-29-29"></a>
 

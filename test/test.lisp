@@ -133,6 +133,9 @@
          (defpackage/auto #:%xxx (:documentation "new doc"))
          (is (equal (documentation (find-package '#:%xxx) t) "new doc"))
          (defpackage/auto #:%xxx)
+         (is (equal (documentation (find-package '#:%xxx) t) "new doc"))
+         (defpackage/auto #:%xxx
+           (:documentation nil))
          (is (null (documentation (find-package '#:%xxx) t))))
     (ignore-errors (delete-package '#:%xxx))))
 
@@ -418,10 +421,11 @@
         (signals-not (autoload-warning :handler nil)
           (record-loaddefs "%package-test"))
         (let ((*package* (find-package :autoload-test)))
-          (is (equal (uiop:read-file-forms
-                      (test-file "loaddefs.lisp"))
-                     (uiop:read-file-forms
-                      (test-file "expected-loaddefs.lisp")))))
+          (is (null (try:mismatch% (uiop:read-file-forms
+                                    (test-file "loaddefs.lisp"))
+                                   (uiop:read-file-forms
+                                    (test-file "expected-loaddefs.lisp"))
+                                   :test #'equal))))
         (asdf-force-load "%package-test"))
       (dolist (compilep '(t nil))
         (with-test-systems

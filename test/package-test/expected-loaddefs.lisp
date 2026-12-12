@@ -32,6 +32,10 @@
 
 (autoload::export* '("foo" "plain-import-target") "%package-test")
 
+#+package-local-nicknames
+(autoload::add-package-local-nicknames*
+ '(("3rd" . "%3rd-party") ("aaa" . "%aaa")) "%package-test")
+
 (autoload::foreshadow-defvar %package-test::*var/3rd-part-init*)
 
 (autoload::foreshadow-defvar

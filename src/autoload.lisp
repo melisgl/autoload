@@ -691,194 +691,118 @@
   "_This is an @AUTODEF with no public @LOADDEF. See below._
 
   Unlike DEFPACKAGE, if the package is already defined,
-  DEFPACKAGE/AUTO extends it additively. The additivity means that
-  instead of replacing the package definition or signalling errors on
-  redefinition, it expands into individual package-altering operations
-  such as SHADOW, USE-PACKAGE and EXPORT. This allows the package
-  state to be built incrementally, but it also means that
-  the `(DEFINER NAME)` syntax cannot be supported. DEFPACKAGE/AUTO is
-  idempotent.
-
-  In addition, DEFPACKAGE/AUTO deviates from DEFPACKAGE in the
-  following ways.
-
-  - The default :USE list is empty.
-
-  - :SIZE is not supported.
-
-  - Implementation-specific extensions such as :LOCAL-NICKNAMES are
-    not supported. Use `ADD-PACKAGE-LOCAL-NICKNAME` after the
-    DEFPACKAGE/AUTO.
+  DEFPACKAGE/AUTO extends it additively with PAX:DEFINE-PACKAGE. The
+  additivity means that instead of replacing the package definition or
+  signalling errors on redefinition, it expands into individual
+  package-altering operations such as SHADOW, USE-PACKAGE and EXPORT.
+  This allows the package state to be built incrementally, but it also
+  means that the `(DEFINER NAME)` syntax cannot be supported.
+  DEFPACKAGE/AUTO is idempotent.
 
   [generate-package-loaddefs function][docstring]
 
   Instead of DEFPACKAGE/AUTO, one may use, for example, DEFPACKAGE or
   UIOP:DEFINE-PACKAGE and arrange for @AUTOMATIC-LOADDEFS for the
   package by listing it in :PACKAGES of @AUTO-LOADDEFS."
-  (check-defpackage-options options)
-  (let ((name (string name))
-        (nicknames (filter-options :nicknames options :append))
-        (shadows (filter-options :shadow options :append))
-        (shadowing-imports (filter-options :shadowing-import-from options
-                                           :collect))
-        (use (filter-options :use options :append))
-        (imports (filter-options :import-from options :collect))
-        (interns (filter-options :intern options :append))
-        (exports (filter-options :export options :append))
-        (doc (filter-options :documentation options :single)))
+  (let ((name (string name)))
     (maybe-record-autoload-info 'defpackage/auto name)
-    `(progn
-       (eval-when (:compile-toplevel :load-toplevel :execute)
-         (%ensure-package-names ,name ',(mapcar #'string nicknames))
-         ,@(when shadows
-             `((shadow ',(mapcar #'string shadows) ,name)))
-         ,@(loop for (pkg . syms) in shadowing-imports
-                 collect `(shadowing-import
-                           (find-symbols-or-error ',(mapcar #'string syms)
-                                                  ,(string pkg))
-                           ,name))
-         ,@(when use
-             `((use-package ',(mapcar #'string use) ,name)))
-         ,@(loop for (pkg . syms) in imports
-                 collect `(import (find-symbols-or-error
-                                   ',(mapcar #'string syms)
-                                   ,(string pkg))
-                                  ,name))
-         ,@(when interns
-             `((mapc (lambda (s) (intern s ,name))
-                     ',(mapcar #'string interns))))
-         ,@(when exports
-             `((export (mapcar (lambda (s) (intern s ,name))
-                               ',(mapcar #'string exports))
-                       ,name)))
-         (setf (documentation (find-package ,name) t) ,doc)
-         (mark-auto ',name :package)
-         (find-package ,name)))))
+    `(eval-when (:compile-toplevel :load-toplevel :execute)
+       (define-package ,name ,@options)
+       (mark-auto ',name :package)
+       (find-package ',name))))
 
 (trivial-indent:define-indentation defpackage/auto (4 2))
-
-(defun check-defpackage-options (options)
-  (loop for option in options
-        unless (and (listp option)
-                    (member (first option)
-                            '(:nicknames :shadow :shadowing-import-from
-                              :use :import-from :intern :export
-                              :documentation)))
-          do (error "~@<Unexpected option ~S in ~S.~:@>"
-                    option 'defpackage/auto)))
-
-(defun filter-options (name options mode)
-  (ecase mode
-    (:append (loop for (opt . args) in options
-                   when (eq opt name)
-                     append args))
-    (:collect (loop for (opt . args) in options
-                    when (eq opt name)
-                      collect args))
-    (:single (let ((matches (loop for (opt . args) in options
-                                  when (eq opt name)
-                                    collect (car args))))
-               (when (rest matches)
-                 (error "The ~S option can only occur once." name))
-               (first matches)))))
-
-(defun find-symbols-or-error (symbol-names package-name)
-  (let ((package (find-package-or-error package-name)))
-    (mapcar (lambda (name)
-              (multiple-value-bind (symbol status) (find-symbol name package)
-                (unless status
-                  (error "~@<Symbol ~S not found in package ~S.~:@>"
-                         name package-name))
-                symbol))
-            symbol-names)))
 
 (defun generate-package-loaddefs (packages &key (process-docstring t))
   "__Loaddef:__ The corresponding @LOADDEF is not public and must be
   [generated][ @automatic-loaddefs]. As in the expansion of
   DEFPACKAGE/AUTO itself, the generated operations are additive.
 
-  - The generated loaddef reconstructs the package states as they
-    exist after all @AUTO-DEPENDS-ON systems are loaded. Thus, manual
-    modifications after the DEFPACKAGE/AUTO definition (e.g. by
-    additional EXPORTs) are reflected in the loaddef.
+  - The generated loaddef reconstructs the package states not from the
+    DEFPACKAGE/AUTO form, but from their state after all
+    @AUTO-DEPENDS-ON systems are loaded. Thus, manual modifications
+    after the DEFPACKAGE/AUTO definition (e.g. by additional EXPORTs)
+    are reflected in the loaddef.
 
   - To handle circular dependencies, the loaddefs of all @AUTODEF
     packages and those passed in the PACKAGES argument to
     EXTRACT-LOADDEFS are generated in an interleaved manner. First,
     all packages are created, then their state is reconstructed in
-    phases following [DEFPACKAGE][ clhs].
+    phases following [DEFPACKAGE][clhs].
 
   - Any reference to non-existent packages (e.g. in :USE) or symbols
     in non-existent packages (e.g. :IMPORT-FROM) is silently skipped
-    when the loaddef is evaluated."
-  (let ((packages (sort (copy-seq packages) #'string< :key #'package-name))
-        ;; We create the packages first, in case their :USEs are
-        ;; circular. The phases follow the order specified in
-        ;; [DEFPACKAGE][clhs].
-        (phase-1-create nil)
-        (phase-2-shadow nil)
-        (phase-3-use nil)
-        (phase-4-import nil)
-        (phase-5-export nil))
-    (dolist (pkg packages)
-      (let* ((pkg-name (package-name pkg))
-             (nicknames (package-nicknames pkg))
-             (shadows nil)
-             (shadowing-imports nil)
-             (use-list (mapcar #'package-name (package-use-list pkg)))
-             (imports nil)
-             (exports nil))
-        ;; Split PACKAGE-SHADOWING-SYMBOLS into SHADOWs and
-        ;; SHADOWING-IMPORTs
-        (dolist (sym (package-shadowing-symbols pkg))
-          (if (or (eql (symbol-package sym) pkg)
-                  ;; UNINTERNed. Maybe it was a SHADOWING-IMPORT, but
-                  ;; we can't tell.
-                  (null (symbol-package sym)))
-              (push (symbol-name sym) shadows)
-              (push (package-and-symbol-name sym) shadowing-imports)))
-        ;; Do all [accessible][clhs] symbols.
-        (do-symbols (sym pkg)
-          (multiple-value-bind (found-sym status)
-              (find-symbol (symbol-name sym) pkg)
-            (when (eq found-sym sym)
-              ;; [External symbol][clhs]s are to be EXPORTed.
-              (when (eq status :external)
-                (push (symbol-name sym) exports))
-              ;; Maybe add to IMPORTS
-              (when (and
-                     ;; [Present][clhs]
-                     (or (eq status :internal) (eq status :external))
-                     ;; Not UNINTERNed
-                     (symbol-package sym)
-                     ;; Home package is not this package.
-                     (not (eql (symbol-package sym) pkg))
-                     ;; SHADOWING-IMPORTs are already recorded.
-                     (not (member sym (package-shadowing-symbols pkg))))
-                (push (package-and-symbol-name sym) imports)))))
-        (flet ((-> (name)
-                 (canonical-name name))
-               (->s (names)
-                 ;; REMOVE-DUPLICATES because DO-SYMBOLS may visit
-                 ;; symbols that are inherited from multiple packages
-                 ;; multiple times and also due to
-                 ;; https://gitlab.com/embeddable-common-lisp/ecl/-/work_items/827.
-                 (remove-duplicates
-                  (sort (mapcar #'canonical-name names) #'string<)
-                  :test #'equal))
-               (->s* (package-and-name-list)
-                 (remove-duplicates
-                  (sort (mapcar (lambda (package-and-name)
-                                  (destructuring-bind (package . name)
-                                      package-and-name
-                                    (cons (canonical-name package)
-                                          (canonical-name name))))
-                                package-and-name-list)
-                        (lambda (cons1 cons2)
-                          (or (string< (car cons1) (car cons2))
-                              (and (string= (car cons1) (car cons2))
-                                   (string< (cdr cons1) (cdr cons2))))))
-                  :test #'equal)))
+    when the loaddef is evaluated.
+
+  - The loaddef is not affected by :SIZE or SBCL's :IMPLEMENT and
+    :LOCK options."
+  (flet ((-> (name)
+           (canonical-name name))
+         (->s (names)
+           ;; REMOVE-DUPLICATES because DO-SYMBOLS may visit symbols
+           ;; that are inherited from multiple packages multiple times
+           ;; and also due to
+           ;; https://gitlab.com/embeddable-common-lisp/ecl/-/work_items/827.
+           (remove-duplicates
+            (sort (mapcar #'canonical-name names) #'string<)
+            :test #'equal))
+         (->pairs (pairs)
+           (remove-duplicates
+            (sort (mapcar (lambda (cons)
+                            (cons (canonical-name (car cons))
+                                  (canonical-name (cdr cons))))
+                          pairs)
+                  (lambda (cons1 cons2)
+                    (or (string< (car cons1) (car cons2))
+                        (and (string= (car cons1) (car cons2))
+                             (string< (cdr cons1) (cdr cons2))))))
+            :test #'equal)))
+    (let ((packages (sort (copy-seq packages) #'string< :key #'package-name))
+          ;; We create the packages first, in case their :USEs are
+          ;; circular. The phases follow the order specified in
+          ;; [DEFPACKAGE][clhs].
+          (phase-1-create nil)
+          (phase-2-shadow nil)
+          (phase-3-use nil)
+          (phase-4-import nil)
+          (phase-5-export nil)
+          (phase-6-local-nicknames nil))
+      (dolist (pkg packages)
+        (let* ((pkg-name (package-name pkg))
+               (nicknames (package-nicknames pkg))
+               (shadows nil)
+               (shadowing-imports nil)
+               (use-list (mapcar #'package-name (package-use-list pkg)))
+               (imports nil)
+               (exports nil))
+          ;; Split PACKAGE-SHADOWING-SYMBOLS into SHADOWs and
+          ;; SHADOWING-IMPORTs
+          (dolist (sym (package-shadowing-symbols pkg))
+            (if (or (eql (symbol-package sym) pkg)
+                    ;; UNINTERNed. Maybe it was a SHADOWING-IMPORT,
+                    ;; but we can't tell.
+                    (null (symbol-package sym)))
+                (push (symbol-name sym) shadows)
+                (push (package-and-symbol-name sym) shadowing-imports)))
+          ;; Do all [accessible][clhs] symbols.
+          (do-symbols (sym pkg)
+            (multiple-value-bind (found-sym status)
+                (find-symbol (symbol-name sym) pkg)
+              (when (eq found-sym sym)
+                ;; [External symbol][clhs]s are to be EXPORTed.
+                (when (eq status :external)
+                  (push (symbol-name sym) exports))
+                ;; Maybe add to IMPORTS
+                (when (and
+                       ;; [Present][clhs]
+                       (or (eq status :internal) (eq status :external))
+                       ;; Not UNINTERNed
+                       (symbol-package sym)
+                       ;; Home package is not this package.
+                       (not (eql (symbol-package sym) pkg))
+                       ;; SHADOWING-IMPORTs are already recorded.
+                       (not (member sym (package-shadowing-symbols pkg))))
+                  (push (package-and-symbol-name sym) imports)))))
           (push `(ensure-package-names ,(-> pkg-name)
                                        ,(maybe-quote (->s nicknames)))
                 phase-1-create)
@@ -889,14 +813,14 @@
           (when shadows
             (push `(shadow* ',(->s shadows) ,(-> pkg-name)) phase-2-shadow))
           (when shadowing-imports
-            (push `(shadowing-import* ',(->s* shadowing-imports)
+            (push `(shadowing-import* ',(->pairs shadowing-imports)
                                       ,(-> pkg-name))
                   phase-2-shadow))
           (when use-list
             (push `(use-package* ',(->s use-list) ,(-> pkg-name))
                   phase-3-use))
           (when imports
-            (push `(import* ',(->s* imports) ,(-> pkg-name))
+            (push `(import* ',(->pairs imports) ,(-> pkg-name))
                   phase-4-import))
           (when exports
             ;; If a USE-PACKAGE, SHADOWING-IMPORT or IMPORT was
@@ -906,14 +830,23 @@
             ;; IMPORT that tries to make another symbol with the same
             ;; name accessible.
             (push `(export* ',(->s exports) ,(-> pkg-name))
-                  phase-5-export)))))
-    (when (or phase-1-create phase-2-shadow phase-3-use phase-4-import
-              phase-5-export)
-      `(,@(nreverse phase-1-create)
-        ,@(nreverse phase-2-shadow)
-        ,@(nreverse phase-3-use)
-        ,@(nreverse phase-4-import)
-        ,@(nreverse phase-5-export)))))
+                  phase-5-export))
+          (when (pax::package-local-nicknames pkg)
+            (push `(add-package-local-nicknames*
+                    ',(->pairs
+                       (mapcar (lambda (pair)
+                                 (cons (car pair)
+                                       (package-name (cdr pair))))
+                               (pax::package-local-nicknames pkg)))
+                    ,(-> pkg-name))
+                  phase-6-local-nicknames))))
+      (when phase-1-create
+        `(,@(nreverse phase-1-create)
+          ,@(nreverse phase-2-shadow)
+          ,@(nreverse phase-3-use)
+          ,@(nreverse phase-4-import)
+          ,@(nreverse phase-5-export)
+          ,@(nreverse phase-6-local-nicknames))))))
 
 (defun maybe-quote (object)
   (if object
@@ -954,17 +887,8 @@
     (reverse symbols)))
 
 (defun %ensure-package-names (name nicknames)
-  (let ((native (native-name name))
-        (native-nicks (mapcar #'native-name nicknames)))
-    (if (find-package native)
-        (let ((old-name (package-name (find-package native))))
-          (rename-package native native
-                          (remove native
-                                  (union (package-nicknames native)
-                                         (cons old-name native-nicks)
-                                         :test #'string=)
-                                  :test #'string=)))
-        (make-package native :nicknames native-nicks :use ()))))
+  (pax::ensure-package-names (native-name name)
+                             (mapcar #'native-name nicknames)))
 
 (defun %shadow* (names package)
   (shadow (mapcar #'native-name names) (native-name package)))
@@ -985,6 +909,16 @@
                       (intern (native-name name) package))
                     names)
             package)))
+
+(defun %ensure-package-local-nicknames (nicknames package)
+  (let ((package (native-name package)))
+    (loop for (nickname . actual-package) in nicknames do
+      (let ((nickname (native-name nickname))
+            (actual-package (native-name actual-package)))
+        (pax::remove-package-local-nickname nickname package)
+        (when (find-package actual-package)
+          (pax::add-package-local-nickname nickname actual-package
+                                           package))))))
 
 ;;; These are not exported, but they are loaddefs, so treat them as
 ;;; public.
@@ -1017,6 +951,10 @@
 (defmacro export* (names package)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (%intern-and-export ,names ,package)))
+
+(defmacro add-package-local-nicknames* (names package)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (%ensure-package-local-nicknames ,names ,package)))
 
 
 (defmacro with-record-loaddefs-restart (form &key (test t) on-restart)
@@ -1046,11 +984,10 @@
     :initform nil
     :reader system-auto-depends-on
     :documentation "This is the list of the names of systems that this
-     system may autoload. The names are canonicalized with
-     ASDF:COERCE-NAME. It is an AUTOLOAD-WARNING if a @LOADDEF refers
-     to a system not listed here. This is also used by
-     EXTRACT-LOADDEFS and affects the checks performed by
-     @LOADING-SYSTEMS.")
+    system may autoload. The names are canonicalized with
+    ASDF:COERCE-NAME. It is an AUTOLOAD-WARNING if a @LOADDEF refers
+    to a system not listed here. This is also used by EXTRACT-LOADDEFS
+    and affects the checks performed by @LOADING-SYSTEMS.")
    (auto-loaddefs
     :initform nil
     :initarg :auto-loaddefs

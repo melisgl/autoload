@@ -395,33 +395,23 @@ to be circular. The rules for loading are as follows.
     This is an autodef with no public loaddef. See below.
 
     Unlike DEFPACKAGE, if the package is already defined,
-    DEFPACKAGE/AUTO extends it additively. The additivity means that
-    instead of replacing the package definition or signalling errors on
-    redefinition, it expands into individual package-altering operations
-    such as SHADOW, USE-PACKAGE and EXPORT. This allows the package
-    state to be built incrementally, but it also means that
-    the (DEFINER NAME) syntax cannot be supported. DEFPACKAGE/AUTO is
-    idempotent.
-
-    In addition, DEFPACKAGE/AUTO deviates from DEFPACKAGE in the
-    following ways.
-
-    - The default :USE list is empty.
-
-    - :SIZE is not supported.
-
-    - Implementation-specific extensions such as :LOCAL-NICKNAMES are
-      not supported. Use ADD-PACKAGE-LOCAL-NICKNAME after the
-      DEFPACKAGE/AUTO.
+    DEFPACKAGE/AUTO extends it additively with PAX:DEFINE-PACKAGE. The
+    additivity means that instead of replacing the package definition or
+    signalling errors on redefinition, it expands into individual
+    package-altering operations such as SHADOW, USE-PACKAGE and EXPORT.
+    This allows the package state to be built incrementally, but it also
+    means that the (DEFINER NAME) syntax cannot be supported.
+    DEFPACKAGE/AUTO is idempotent.
 
     Loaddef: The corresponding loaddef is not public and must be
     generated. As in the expansion of
     DEFPACKAGE/AUTO itself, the generated operations are additive.
 
-    - The generated loaddef reconstructs the package states as they
-      exist after all :AUTO-DEPENDS-ON systems are loaded. Thus, manual
-      modifications after the DEFPACKAGE/AUTO definition (e.g. by
-      additional EXPORTs) are reflected in the loaddef.
+    - The generated loaddef reconstructs the package states not from the
+      DEFPACKAGE/AUTO form, but from their state after all
+      :AUTO-DEPENDS-ON systems are loaded. Thus, manual modifications
+      after the DEFPACKAGE/AUTO definition (e.g. by additional EXPORTs)
+      are reflected in the loaddef.
 
     - To handle circular dependencies, the loaddefs of all autodef
       packages and those passed in the PACKAGES argument to
@@ -432,6 +422,9 @@ to be circular. The rules for loading are as follows.
     - Any reference to non-existent packages (e.g. in :USE) or symbols
       in non-existent packages (e.g. :IMPORT-FROM) is silently skipped
       when the loaddef is evaluated.
+
+    - The loaddef is not affected by :SIZE or SBCL's :IMPLEMENT and
+      :LOCK options.
 
     Instead of DEFPACKAGE/AUTO, one may use, for example, DEFPACKAGE or
     UIOP:DEFINE-PACKAGE and arrange for Automatically Generating Loaddefs for the
@@ -491,9 +484,8 @@ to be circular. The rules for loading are as follows.
     This is the list of the names of systems that this
     system may autoload. The names are canonicalized with
     ASDF:COERCE-NAME. It is an AUTOLOAD-WARNING if a loaddef refers
-    to a system not listed here. This is also used by
-    EXTRACT-LOADDEFS and affects the checks performed by
-    Loading Systems.
+    to a system not listed here. This is also used by EXTRACT-LOADDEFS
+    and affects the checks performed by Loading Systems.
 
 - [reader] SYSTEM-AUTO-LOADDEFS AUTOLOAD-SYSTEM (:AUTO-LOADDEFS = NIL)
 
