@@ -32,8 +32,7 @@
   factor out code that isn't always necessary into some
   sub-asdf-system along with its dependencies. This removes the
   pressure to drop dependencies just to keep deployments lean and
-  spares some users the long wait of compiling
-  [`ironclad`][asdf:system].
+  spares some users the long wait of compiling /IRONCLAD.
 
   More abstractly, libraries often choose to limit dependencies,
   even if it means sacrificing features or duplicating code, to
@@ -162,6 +161,10 @@
   - Multiple @PACKAGES can have their final states and
     interdependencies reconstructed before loading their systems even
     if they were mutated by operations like IMPORT and EXPORT.""")
+
+(note /ironclad
+  """[`ironclad`][(or asdf:system
+                     (url "https://github.com/sharplispers/ironclad"))]""")
 
 (dref:define-restart record-loaddefs ()
   "Provided by CHECK-LOADDEFS and also when the compilation of the

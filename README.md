@@ -92,8 +92,7 @@ forward declarations. Autoload takes care of these issues: you can
 factor out code that isn't always necessary into some
 sub-asdf-system along with its dependencies. This removes the
 pressure to drop dependencies just to keep deployments lean and
-spares some users the long wait of compiling
-`ironclad`.
+spares some users the long wait of compiling [`ironclad`][3282].
 
 More abstractly, libraries often choose to limit dependencies,
 even if it means sacrificing features or duplicating code, to
@@ -761,6 +760,8 @@ to be circular. The rules for loading are as follows.
 [2264]: http://www.lispworks.com/documentation/HyperSpec/Body/f_use_pk.htm "USE-PACKAGE (MGL-PAX:CLHS FUNCTION)"
 
 [27c6]: http://www.lispworks.com/documentation/HyperSpec/Body/26_glo_c.htm#compile_time "\"compile time\" (MGL-PAX:CLHS MGL-PAX:GLOSSARY-TERM)"
+
+[3282]: https://github.com/sharplispers/ironclad "\"ironclad\" (MGL-PAX:URL \"https://github.com/sharplispers/ironclad\")"
 
 [38fe]: #x-28AUTOLOAD-3A-40CLASSES-20MGL-PAX-3ASECTION-29 "Classes"
 
