@@ -121,11 +121,12 @@
 ;;; function we need is at the end of the encapsulation chain.
 (defun maybe-find-encapsulated-function (function)
   (declare (type function function))
-  (if (eq (sb-impl::%fun-name function) 'sb-impl::encapsulation)
-      (maybe-find-encapsulated-function
-       (sb-impl::encapsulation-info-definition
-        (sb-impl::encapsulation-info function)))
-      function))
+  (let ((info (sb-impl::encapsulation-info function)))
+    (if info
+        (maybe-find-encapsulated-function
+         (sb-impl::encapsulation-info-definition
+          (sb-impl::encapsulation-info function)))
+        function)))
 
 
 ;;;; Global bindings of specials
