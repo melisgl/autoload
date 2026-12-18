@@ -121,9 +121,13 @@
 ;;; function we need is at the end of the encapsulation chain.
 (defun maybe-find-encapsulated-function (function)
   (declare (type function function))
-  #+#.(cl:if (cl:find-symbol "UNENCAPSULATED-FUNCTION" "SB-EXT") '(and) '(or))
+  #+#.(cl:if (cl:and (cl:find-package "SB-EXT")
+                     (cl:find-symbol "UNENCAPSULATED-FUNCTION" "SB-EXT"))
+             '(and) '(or))
   (sb-ext:unencapsulated-function function)
-  #-#.(cl:if (cl:find-symbol "UNENCAPSULATED-FUNCTION" "SB-EXT") '(and) '(or))
+  #-#.(cl:if (cl:and (cl:find-package "SB-EXT")
+                     (cl:find-symbol "UNENCAPSULATED-FUNCTION" "SB-EXT"))
+             '(and) '(or))
   (let ((info (sb-impl::encapsulation-info function)))
     (if info
         (maybe-find-encapsulated-function
